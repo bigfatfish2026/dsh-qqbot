@@ -16,6 +16,7 @@ import { helpCommand } from './help.ts';
 import { pingCommand, versionCommand, stopCommand, meCommand } from './misc.ts';
 import { ticketsCommand } from './tickets.ts';
 import { remindersCommand } from './reminders.ts';
+import { backlogCommand } from './backlog.ts';
 
 /**
  * 构建标准命令列表
@@ -35,6 +36,7 @@ export function buildCommandList(deps: CommandDeps): CategorizedCommand[] {
     statusCommand(deps),
     ticketsCommand(deps),
     remindersCommand(deps),
+    backlogCommand(deps),
   ];
 
   // help 需要访问完整列表（含自身），通过闭包惰性引用

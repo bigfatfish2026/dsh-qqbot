@@ -9,6 +9,7 @@ import type { ImQQBotConfig } from '../config.ts';
 import type { Logger } from '../types.ts';
 import type { TicketsPayloadReader } from '../tickets-view.ts';
 import type { RemindersReader } from '../timer-reminders.ts';
+import type { BacklogReader } from '../backlog-view.ts';
 
 export interface CommandDeps {
   manager: SessionManager;
@@ -25,6 +26,11 @@ export interface CommandDeps {
    * 每次调用现读，返回 undefined = 读不出来，空数组 = 没有提醒。
    */
   readReminders?: RemindersReader;
+  /**
+   * 惰性读工单：只读 dsh-backlog 的 sqlite（`backlog` 表）。
+   * 每次调用现读，ok:false 分 missing / unreadable 两态，命令层各给一句。
+   */
+  readBacklog?: BacklogReader;
 }
 
 /** 命令分类：agent = 底层 agent 通用能力，qqbot = 插件特有 */
