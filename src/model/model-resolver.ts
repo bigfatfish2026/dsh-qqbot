@@ -43,15 +43,6 @@ export function toRoute(
   };
 }
 
-/**
- * 临时打点辅助：把 route 的三件套压成一行文本。
- * 打点删掉时连同各调用点一起删（搜 `[effort-probe]`）。
- */
-export function probeRoute(route: ModelRoute | undefined): string {
-  if (!route) return 'none';
-  return `${route.provider}/${route.model}/effort=${route.reasoningEffort ?? 'absent'}`;
-}
-
 export class ModelResolver {
   /**
    * 偏好存储。对外只读暴露给 `qqbot/prefs` 出口（PrefsReadout）用——出口必须
@@ -87,7 +78,6 @@ export class ModelResolver {
    */
   getEffectiveRoute(sessionKey: string): ModelRoute | undefined {
     const route = this.withDefaultEffort(this.prefs.getOverride(sessionKey)) ?? this.resolveDefault();
-    console.error(`[effort-probe] effectiveRoute key=${sessionKey} route=${probeRoute(route)}`);
     return route;
   }
 
@@ -103,11 +93,8 @@ export class ModelResolver {
    */
   getResumeRoute(sessionKey: string): ModelRoute | undefined {
     const rawOverride = this.prefs.getOverride(sessionKey);
-    console.error(`[effort-probe] resumeOverride key=${sessionKey} override=${probeRoute(rawOverride)}`);
-
     const override = this.withDefaultEffort(rawOverride);
     if (override) {
-      console.error(`[effort-probe] resumeRoute key=${sessionKey} route=${probeRoute(override)} source=override`);
       return override;
     }
 
@@ -115,12 +102,10 @@ export class ModelResolver {
       // config 只写 provider/model；reasoningEffort 仍按「宿主默认 > settings.yaml」补，
       // 否则显式配了 provider/model 就把带 reasoningEffort 的默认选择整个盖掉了。
       const route = this.configRoute() ?? this.resolveDefault();
-      console.error(`[effort-probe] resumeRoute key=${sessionKey} route=${probeRoute(route)} source=config`);
       return route;
     }
 
     const route = this.resolveDefault();
-    console.error(`[effort-probe] resumeRoute key=${sessionKey} route=${probeRoute(route)} source=default`);
     return route;
   }
 
@@ -207,18 +192,15 @@ export class ModelResolver {
   private resolveEffectiveDefault(): ModelRoute {
     const fromSettings = this.settings.readDefaultRoute();
     if (fromSettings) {
-      console.error(`[effort-probe] effectiveDefault=${probeRoute(fromSettings)} source=settings`);
       return fromSettings;
     }
 
     const fromHost = this.readFromHost();
     if (fromHost) {
-      console.error(`[effort-probe] effectiveDefault=${probeRoute(fromHost)} source=host`);
       return fromHost;
     }
 
     const fallback: ModelRoute = { provider: 'magpie', model: 'group/ds' };
-    console.error(`[effort-probe] effectiveDefault=${probeRoute(fallback)} source=builtin`);
     return fallback;
   }
 
@@ -317,17 +299,9 @@ export class ModelResolver {
 
       if (agentDefaultModel && typeof agentDefaultModel.currentSelection === 'function') {
         const selection = agentDefaultModel.currentSelection();
-        const route = toRoute(selection);
-        console.error(
-          `[effort-probe] readFromHost route=${probeRoute(route)} selection=${JSON.stringify(selection ?? null)}`,
-        );
-        return route;
+        return toRoute(selection);
       }
-      console.error('[effort-probe] readFromHost route=none reason=service-missing');
     } catch (err) {
-      console.error(
-        `[effort-probe] readFromHost route=none reason=threw error=${err instanceof Error ? err.message : String(err)}`,
-      );
       if (this.config.debug) {
         this.logger?.debug(`ModelResolver: host service failed: ${err instanceof Error ? err.message : String(err)}`);
       }
