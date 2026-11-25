@@ -20,6 +20,7 @@ import {
   type MediaKind,
 } from './attachment.ts';
 import { clearGroupHistory } from '../features/history-store.ts';
+import { isOwner } from '../commands/owner.ts';
 import type { MiddlewareContext } from '@tencent-connect/qqbot-nodejs';
 
 // ── 类型定义 ──
@@ -105,7 +106,7 @@ export async function handleInbound(
   };
 
   // ── 组装 agentBody（下载结果经 mwState.downloadedFiles 提供） ──
-  const agentBody = assembleAgentBody(msg, mwState, scope, logger);
+  const agentBody = assembleAgentBody(msg, mwState, scope, config.ownerOpenid, logger);
 
   if (!agentBody) return;
 
@@ -156,11 +157,14 @@ export async function handleInbound(
 
 /**
  * 组装 agentBody — AI 实际看到的完整上下文
+ *
+ * ownerOpenid：配置里的 owner 名单，用来在群聊发言人标签上打「主人 / 非主人」标记
  */
-function assembleAgentBody(
+export function assembleAgentBody(
   msg: ProcessedMessage,
   state: MiddlewareState,
   scope: ChatScope,
+  ownerOpenid: string | undefined,
   logger: Logger,
 ): string | null {
   const isGroup = scope === 'group';
@@ -171,12 +175,20 @@ function assembleAgentBody(
   if (isEmptyMessage(userContent, msg.attachments, isGroup, wasMentioned)) return null;
 
   const quotePart = buildQuotePart(state.quote);
-  const userMessage = buildUserMessage(userContent, quotePart, msg.senderId, msg.senderName, isGroup, wasMentioned);
+  const userMessage = buildUserMessage(
+    userContent,
+    quotePart,
+    msg.senderId,
+    msg.senderName,
+    isGroup,
+    wasMentioned,
+    ownerOpenid,
+  );
 
   const dynamicCtx = buildDynamicCtx(msg, state);
 
   const base = dynamicCtx ? `${dynamicCtx}${userMessage}` : userMessage;
-  const agentBody = buildAgentBody(base, state.history, isGroup, wasMentioned);
+  const agentBody = buildAgentBody(base, state.history, isGroup, wasMentioned, ownerOpenid);
 
   return agentBody;
 }
@@ -238,6 +250,8 @@ function buildQuotePart(quote?: ResolvedQuote): string {
 
 /**
  * Layer 3: 带发送者标签的用户消息
+ *
+ * 群聊标签带「主人 / 非主人」标记（见 senderTag）；私聊不加标签（对面就是主人）。
  */
 function buildUserMessage(
   userContent: string,
@@ -246,15 +260,30 @@ function buildUserMessage(
   senderName: string | undefined,
   isGroup: boolean,
   wasMentioned: boolean,
+  ownerOpenid: string | undefined,
 ): string {
   if (!isGroup) {
     return `${quotePart}${userContent}`;
   }
 
   const mentionTag = wasMentioned ? ' (@you)' : '';
+  return `${quotePart}${senderTag(senderId, senderName, ownerOpenid)} ${userContent}${mentionTag}`;
+}
+
+/**
+ * 群聊发言人标签：`[名 (openid) 主人]` / `[名 (openid) 非主人]`。
+ *
+ * 「主人」只按 openid 判（大小写不敏感，复用 commands/owner.ts 的 isOwner），昵称不作数；
+ * owner 名单为空时一律算非主人（fail-closed）。当前消息和历史行共用此格式。
+ */
+export function senderTag(
+  senderId: string,
+  senderName: string | undefined,
+  ownerOpenid: string | undefined,
+): string {
   const displayName = senderName ?? shortSenderId(senderId);
-  const senderTag = `[${displayName} (${senderId})]`;
-  return `${quotePart}${senderTag} ${userContent}${mentionTag}`;
+  const role = isOwner(senderId, ownerOpenid) ? '主人' : '非主人';
+  return `[${displayName} (${senderId}) ${role}]`;
 }
 
 /**
@@ -344,15 +373,13 @@ function buildAgentBody(
   history: HistoryEntry[] | undefined,
   isGroup: boolean,
   wasMentioned: boolean,
+  ownerOpenid: string | undefined,
 ): string {
   if (!isGroup || !wasMentioned || !history || history.length === 0) {
     return base;
   }
 
-  const historyLines = history.map(h => {
-    const name = h.senderName ?? shortSenderId(h.senderId);
-    return `[${name} (${h.senderId})] ${h.content}`;
-  });
+  const historyLines = history.map(h => `${senderTag(h.senderId, h.senderName, ownerOpenid)} ${h.content}`);
 
   return [
     '[Chat history begins]',
