@@ -89,7 +89,8 @@ export class PrefsStore {
   }
 
   setOverride(sessionKey: string, route: ModelRoute): void {
-    this.overrides.set(sessionKey, route);
+    // 只存 provider/model：reasoningEffort 归宿主默认选择管，进这里会把它钉死在偏好里。
+    this.overrides.set(sessionKey, { provider: route.provider, model: route.model });
     this.deleted.overrides.delete(sessionKey);
     this.write();
   }

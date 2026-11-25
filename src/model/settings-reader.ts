@@ -27,17 +27,23 @@ export class SettingsReader {
 
   /**
    * 从 settings.yaml 的 agent-default-model 字段读取默认模型路由
+   *
+   * 宿主允许这里一并写 reasoningEffort；有值就带上，没有就整个键不出现。
    */
   readDefaultRoute(): ModelRoute | undefined {
     const settings = this.loadSettings();
     if (!settings) return undefined;
 
     const defaultModel = settings['agent-default-model'] as
-      | { provider?: string; model?: string }
+      | { provider?: string; model?: string; reasoningEffort?: string }
       | undefined;
 
     if (defaultModel?.provider && defaultModel?.model) {
-      return { provider: defaultModel.provider, model: defaultModel.model };
+      return {
+        provider: defaultModel.provider,
+        model: defaultModel.model,
+        ...(defaultModel.reasoningEffort === undefined ? {} : { reasoningEffort: defaultModel.reasoningEffort }),
+      };
     }
     return undefined;
   }

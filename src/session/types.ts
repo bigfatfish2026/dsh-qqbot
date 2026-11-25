@@ -83,13 +83,25 @@ export interface DshAgentHandle {
   dispose(): Promise<void>;
 }
 
+/**
+ * 传给宿主的 agent 路由参数（resume / create 的 agentOptions）。
+ *
+ * 宿主 applyConfiguredRoute 按 provider/model/reasoningEffort 三件套读；
+ * reasoningEffort 缺省时宿主沿用会话已存的选择。
+ */
+export interface AgentRouteOptions {
+  provider?: string;
+  model?: string;
+  reasoningEffort?: string;
+}
+
 export interface DshAgentRegistry {
   /** 获取进程内已存活的 agent */
   get(sessionId: string): DshAgent | undefined;
   /** 从持久化存储恢复 session */
   resume(options: {
     resumeSessionId: string;
-    agentOptions?: { provider?: string; model?: string };
+    agentOptions?: AgentRouteOptions;
     setup?: AgentSetup;
   }): Promise<DshAgentHandle>;
   /** 创建全新 session */
@@ -99,7 +111,7 @@ export interface DshAgentRegistry {
     seed?: readonly unknown[];
     /** 继承前缀长度（seeded fork 用，对齐宿官方 commands.fork） */
     inheritedEventCount?: number;
-    agentOptions?: { provider?: string; model?: string };
+    agentOptions?: AgentRouteOptions;
     setup?: AgentSetup;
   }): Promise<DshAgentHandle>;
 }

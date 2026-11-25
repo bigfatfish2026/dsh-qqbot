@@ -25,6 +25,24 @@ interface LlmServiceLike {
   listModels(providerId: string): Promise<readonly { id: string; name?: string }[]>;
 }
 
+/**
+ * 把宿主交给的 provider/model/reasoningEffort 三件套裁成 ModelRoute。
+ *
+ * 宿主 `agentDefaultModel.currentSelection()` 与 `applyConfiguredRoute` 的口径一致：
+ * reasoningEffort 为 undefined 时整个键不出现，有值就原样带上。provider/model
+ * 缺一就返回 undefined（调用方按「没有宿主默认」处理）。
+ */
+export function toRoute(
+  selection: { provider?: string; model?: string; reasoningEffort?: string } | undefined,
+): ModelRoute | undefined {
+  if (!selection?.provider || !selection.model) return undefined;
+  return {
+    provider: selection.provider,
+    model: selection.model,
+    ...(selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort }),
+  };
+}
+
 export class ModelResolver {
   /**
    * 偏好存储。对外只读暴露给 `qqbot/prefs` 出口（PrefsReadout）用——出口必须
@@ -75,7 +93,9 @@ export class ModelResolver {
     if (override) return override;
 
     if (this.config.provider && this.config.model) {
-      return { provider: this.config.provider, model: this.config.model };
+      // config 只写 provider/model；reasoningEffort 仍按「宿主默认 > settings.yaml」补，
+      // 否则显式配了 provider/model 就把带 reasoningEffort 的默认选择整个盖掉了。
+      return this.configRoute() ?? this.resolveDefault();
     }
 
     return this.resolveDefault();
@@ -148,20 +168,39 @@ export class ModelResolver {
    * 解析默认模型路由（不含 per-peer 偏好）
    *
    * 优先级：config 显式指定 > settings.yaml（只读） > 宿主 agentDefaultModel
-   * 最终兜底 deepseek-official/deepseek-v4-flash，确保 {{model}} 变量始终有值。
+   * 最终兜底 magpie/group/ds，确保 {{model}} 变量始终有值。
    */
   resolveDefault(): ModelRoute {
     if (this.config.provider && this.config.model) {
-      return { provider: this.config.provider, model: this.config.model };
+      return this.configRoute() ?? this.resolveEffectiveDefault();
     }
 
+    return this.resolveEffectiveDefault();
+  }
+
+  /**
+   * 默认链去掉 config 段：settings.yaml > 宿主 agentDefaultModel > 内置兜底。
+   */
+  private resolveEffectiveDefault(): ModelRoute {
     const fromSettings = this.settings.readDefaultRoute();
     if (fromSettings) return fromSettings;
 
     const fromHost = this.readFromHost();
     if (fromHost) return fromHost;
 
-    return { provider: 'deepseek-official', model: 'deepseek-v4-flash' };
+    return { provider: 'magpie', model: 'group/ds' };
+  }
+
+  /**
+   * config 指定了 provider/model 时的路由：模型取 config，reasoningEffort 取默认链
+   * （宿主默认 > settings.yaml）里的值；都没有就返回 undefined，由调用方走完整默认链。
+   */
+  private configRoute(): ModelRoute | undefined {
+    if (!this.config.provider || !this.config.model) return undefined;
+    const reasoningEffort =
+      this.readFromHost()?.reasoningEffort ?? this.settings.readDefaultRoute()?.reasoningEffort;
+    if (reasoningEffort === undefined) return undefined;
+    return { provider: this.config.provider, model: this.config.model, reasoningEffort };
   }
 
   /**
@@ -222,14 +261,11 @@ export class ModelResolver {
   private readFromHost(): ModelRoute | undefined {
     try {
       const agentDefaultModel = this.getService('agentDefaultModel') as
-        | { currentSelection(): { provider: string; model: string } }
+        | { currentSelection(): { provider?: string; model?: string; reasoningEffort?: string } | undefined }
         | undefined;
 
       if (agentDefaultModel && typeof agentDefaultModel.currentSelection === 'function') {
-        const selection = agentDefaultModel.currentSelection();
-        if (selection?.provider && selection?.model) {
-          return { provider: selection.provider, model: selection.model };
-        }
+        return toRoute(agentDefaultModel.currentSelection());
       }
     } catch (err) {
       if (this.config.debug) {

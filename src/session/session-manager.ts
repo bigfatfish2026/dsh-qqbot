@@ -771,7 +771,11 @@ export class SessionManager {
     const route = this.modelResolver.getEffectiveRoute(key);
     const agentCtx = {
       session: record.agent.session,
-      options: { provider: route?.provider, model: route?.model },
+      options: {
+        provider: route?.provider,
+        model: route?.model,
+        ...(route?.reasoningEffort === undefined ? {} : { reasoningEffort: route.reasoningEffort }),
+      },
       runMaintenance: record.agent.runMaintenance.bind(record.agent),
     };
 
