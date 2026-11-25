@@ -73,9 +73,11 @@ export class ModelResolver {
    * 获取指定 sessionKey 的有效模型路由（create 用）
    *
    * 优先级：per-peer 偏好 > config 显式指定 > settings.yaml > 宿主服务
+   *
+   * 偏好只持久化 provider/model，缺 reasoningEffort 时按默认链补（见 withDefaultEffort）。
    */
   getEffectiveRoute(sessionKey: string): ModelRoute | undefined {
-    return this.prefs.getOverride(sessionKey) ?? this.resolveDefault();
+    return this.withDefaultEffort(this.prefs.getOverride(sessionKey)) ?? this.resolveDefault();
   }
 
   /**
@@ -89,7 +91,7 @@ export class ModelResolver {
    * 因此兜底到默认链，确保 agent.options.model 始终有值。
    */
   getResumeRoute(sessionKey: string): ModelRoute | undefined {
-    const override = this.prefs.getOverride(sessionKey);
+    const override = this.withDefaultEffort(this.prefs.getOverride(sessionKey));
     if (override) return override;
 
     if (this.config.provider && this.config.model) {
@@ -197,10 +199,30 @@ export class ModelResolver {
    */
   private configRoute(): ModelRoute | undefined {
     if (!this.config.provider || !this.config.model) return undefined;
-    const reasoningEffort =
-      this.readFromHost()?.reasoningEffort ?? this.settings.readDefaultRoute()?.reasoningEffort;
+    const reasoningEffort = this.defaultEffort();
     if (reasoningEffort === undefined) return undefined;
     return { provider: this.config.provider, model: this.config.model, reasoningEffort };
+  }
+
+  /**
+   * 默认链里的推理档位：宿主 agentDefaultModel > settings.yaml，都没有返回 undefined。
+   */
+  private defaultEffort(): string | undefined {
+    return this.readFromHost()?.reasoningEffort ?? this.settings.readDefaultRoute()?.reasoningEffort;
+  }
+
+  /**
+   * 给只写了 provider/model 的 per-peer 偏好补上默认链的推理档位。
+   *
+   * PrefsStore 只持久化 provider/model（见 prefs-store.ts：reasoningEffort 归宿主默认
+   * 选择管），于是 override 命中时宿主默认的档位被整段短路吞掉，主会话永远拿不到 high。
+   * 这里补回来：偏好里显式带了档位就以它为准，没有才取默认链的值；默认链也没有就
+   * 保持不带该键，跟 toRoute 的口径一致。
+   */
+  private withDefaultEffort(override: ModelRoute | undefined): ModelRoute | undefined {
+    if (!override || override.reasoningEffort !== undefined) return override;
+    const reasoningEffort = this.defaultEffort();
+    return reasoningEffort === undefined ? override : { ...override, reasoningEffort };
   }
 
   /**

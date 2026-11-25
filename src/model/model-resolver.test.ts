@@ -128,17 +128,36 @@ describe('ModelResolver reasoningEffort 透传', () => {
     expect(build(undefined).resolveDefault()).toEqual({ provider: 'magpie', model: 'group/ds' });
   });
 
-  it('per-peer override 原样返回：带就透传，不带就不补', () => {
+  it('per-peer override 缺 reasoningEffort 时用默认链补，自带的不被覆盖', () => {
     const resolver = build({ provider: 'p-syn', model: 'm-syn', reasoningEffort: 'effort-syn' });
     resolver.setOverride('scope:peer', { provider: 'p-ovr', model: 'm-ovr', reasoningEffort: 'effort-ovr' });
     resolver.setOverride('scope:plain', { provider: 'p-ovr', model: 'm-ovr' });
 
+    // 偏好自己带了档位：原样返回，默认链不插手
     expect(resolver.getEffectiveRoute('scope:peer')).toEqual({
       provider: 'p-ovr',
       model: 'm-ovr',
       reasoningEffort: 'effort-ovr',
     });
+    // 偏好只存 provider/model：档位从默认链补回来，provider/model 仍是偏好的
+    expect(resolver.getEffectiveRoute('scope:plain')).toEqual({
+      provider: 'p-ovr',
+      model: 'm-ovr',
+      reasoningEffort: 'effort-syn',
+    });
+    expect(resolver.getResumeRoute('scope:plain')).toEqual({
+      provider: 'p-ovr',
+      model: 'm-ovr',
+      reasoningEffort: 'effort-syn',
+    });
+  });
+
+  it('默认链也没有 reasoningEffort 时，override 保持不带该键', () => {
+    const resolver = build(undefined);
+    resolver.setOverride('scope:plain', { provider: 'p-ovr', model: 'm-ovr' });
+
     expect(resolver.getEffectiveRoute('scope:plain')).toEqual({ provider: 'p-ovr', model: 'm-ovr' });
+    expect(resolver.getResumeRoute('scope:plain')).toEqual({ provider: 'p-ovr', model: 'm-ovr' });
   });
 });
 
