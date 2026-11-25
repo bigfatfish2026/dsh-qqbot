@@ -21,7 +21,7 @@ import { mkdirSync } from 'node:fs';
 import { resolveAgentCwd } from '../shared/dirs.ts';
 import type { ChatScope, Logger, ReplyTarget } from '../types.ts';
 import type { ImQQBotConfig } from '../config.ts';
-import { ModelResolver } from '../model/model-resolver.ts';
+import { ModelResolver, probeRoute } from '../model/model-resolver.ts';
 import type { PrefsStore } from '../model/prefs-store.ts';
 import type { ModelRoute, ModelEntry } from '../model/types.ts';
 import { IdleEvictor } from './idle-evictor.ts';
@@ -366,6 +366,7 @@ export class SessionManager {
 
     const childId = SessionId(mintSessionId());
     const effectiveRoute = options.route ?? this.modelResolver.getEffectiveRoute(key);
+    console.error(`[effort-probe] pass agentOptions=${probeRoute(effectiveRoute)} where=fork-rebuild key=${key}`);
     const composed = await this.composePreset(this.getEffectivePresetByKey(key));
     const created = await this.agents.create({
       sessionId: childId,
@@ -609,6 +610,7 @@ export class SessionManager {
       agentPreset = composed.agentPreset;
       try {
         const resumeRoute = this.modelResolver.getResumeRoute(key);
+        console.error(`[effort-probe] pass agentOptions=${probeRoute(resumeRoute)} where=resume key=${key} sessionId=${sessionId}`);
         const resumed = await this.agents.resume({
           resumeSessionId: sessionId,
           ...(resumeRoute ? { agentOptions: resumeRoute } : {}),
@@ -622,6 +624,7 @@ export class SessionManager {
       } catch (err) {
         if (!(await this.mayCreateAfterResumeFailure(key, sessionId, err))) throw err;
         sessionId = this.resolveCreateId(key, sessionId, candidateIsLegacy);
+        console.error(`[effort-probe] pass agentOptions=${probeRoute(route)} where=create key=${key} sessionId=${sessionId}`);
         const created = await this.agents.create({
           sessionId,
           meta: {
