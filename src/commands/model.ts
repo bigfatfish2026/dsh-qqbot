@@ -61,12 +61,12 @@ export function modelCommand({ manager, config, logger }: CommandDeps): Categori
       } else {
         // 仅指定 model 名，provider 从当前路由继承
         const current = manager.getEffectiveModel(scope, peerId);
-        provider = current?.provider ?? 'deepseek-official';
+        provider = current?.provider ?? 'magpie';
         model = args;
       }
 
       if (!provider || !model) {
-        return '用法: /model provider/model\n示例: /model deepseek-official/deepseek-v4-flash';
+        return '用法: /model provider/model\n示例: /model magpie/group/ds（模型名可带斜杠，最后一段之后整段算 model）';
       }
 
       await manager.setModelOverride(scope, peerId, { provider, model });
