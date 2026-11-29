@@ -285,7 +285,10 @@ export class SessionManager {
       return;
     }
 
-    await this.rebuildSession(record, { route });
+    // 偏好只持久化裸 provider/model：fork 前按宿主能力补默认档位，
+    // 否则「当次切换不补 high、下次重开才补」，两条路径口径不一致。
+    const effectiveRoute = await this.modelResolver.getEffectiveRouteAsync(key);
+    await this.rebuildSession(record, { route: effectiveRoute });
     this.logger.info(`model switched via fork: key=${key} → ${route.provider}/${route.model}`);
   }
 
@@ -365,7 +368,7 @@ export class SessionManager {
     }
 
     const childId = SessionId(mintSessionId());
-    const effectiveRoute = options.route ?? this.modelResolver.getEffectiveRoute(key);
+    const effectiveRoute = options.route ?? (await this.modelResolver.getEffectiveRouteAsync(key));
     const composed = await this.composePreset(this.getEffectivePresetByKey(key));
     const created = await this.agents.create({
       sessionId: childId,
@@ -586,7 +589,7 @@ export class SessionManager {
     senderId: string,
     replyTarget: ReplyTarget,
   ): Promise<SessionRecord> {
-    const route = this.modelResolver.getEffectiveRoute(key);
+    const route = await this.modelResolver.getEffectiveRouteAsync(key);
     // prefs 命中 = 已知存量会话；miss 时取 0.5.x 派生 id 仅作存量探测候选，不用于新建
     const candidateIsLegacy = this.modelResolver.getSessionId(key) === undefined;
     let sessionId = SessionId(this.currentSessionId(key));
@@ -608,7 +611,7 @@ export class SessionManager {
       const composed = await this.composePreset(presetId);
       agentPreset = composed.agentPreset;
       try {
-        const resumeRoute = this.modelResolver.getResumeRoute(key);
+        const resumeRoute = await this.modelResolver.getResumeRouteAsync(key);
         const resumed = await this.agents.resume({
           resumeSessionId: sessionId,
           ...(resumeRoute ? { agentOptions: resumeRoute } : {}),
@@ -768,7 +771,7 @@ export class SessionManager {
       ?? this.host.globalService('compaction')) as CompactionServiceLike | undefined;
     if (!compaction) return { ok: false, reason: 'unavailable' };
 
-    const route = this.modelResolver.getEffectiveRoute(key);
+    const route = await this.modelResolver.getEffectiveRouteAsync(key);
     const agentCtx = {
       session: record.agent.session,
       options: {

@@ -76,11 +76,35 @@ const ctxWith = (services: Record<string, unknown>): Context =>
 
 const hostWith = (selection: Selection | undefined) => ({ currentSelection: () => selection });
 
-const build = (selection: Selection | undefined, config: { provider?: string; model?: string } = {}) =>
+/** 宿主 llm 替身：按 provider/model 返回推理元数据；null = 该模型没有 reasoning 元数据 */
+type InfoTable = Record<string, string[] | null>;
+
+const llmWith = (table: InfoTable) => ({
+  listProviders: () => [],
+  listModels: async () => [],
+  resolveModelInfo: vi.fn(async (provider: string, model: string) => {
+    const key = `${provider}/${model}`;
+    if (!(key in table)) throw new Error(`unknown route: ${key}`);
+    const efforts = table[key];
+    const base = { provider, id: model, name: model };
+    if (efforts === null) return base;
+    if (efforts === undefined) throw new Error(`unknown route: ${key}`);
+    return { ...base, reasoning: { efforts: efforts.map((id) => ({ id, name: id })) } };
+  }),
+});
+
+const build = (
+  selection: Selection | undefined,
+  config: { provider?: string; model?: string } = {},
+  llm?: ReturnType<typeof llmWith>,
+) =>
   new ModelResolver(
-    ctxWith({ agentDefaultModel: hostWith(selection) }),
+    ctxWith({ agentDefaultModel: hostWith(selection), ...(llm ? { llm } : {}) }),
     { ...config, debug: false } as unknown as ImQQBotConfig,
   );
+
+/** 宿主默认：magpie/group/ds + high（与线上 agent-default-model 一致） */
+const HOST_HIGH: Selection = { provider: 'magpie', model: 'group/ds', reasoningEffort: 'high' };
 
 const dir = mkdtempSync(join(tmpdir(), 'dsh-model-resolver-'));
 
@@ -158,6 +182,141 @@ describe('ModelResolver reasoningEffort 透传', () => {
 
     expect(resolver.getEffectiveRoute('scope:plain')).toEqual({ provider: 'p-ovr', model: 'm-ovr' });
     expect(resolver.getResumeRoute('scope:plain')).toEqual({ provider: 'p-ovr', model: 'm-ovr' });
+  });
+});
+
+describe('会话口径：补默认档位前核实模型能力', () => {
+  const FABLE = { provider: 'magpie-anthropic', model: 'sub2api/claude-fable-5-2' };
+  const DS = { provider: 'magpie-grp', model: 'group/ds' };
+
+  it('默认 high + 无 reasoning 元数据的模型 → 不带 reasoningEffort', async () => {
+    const llm = llmWith({ 'magpie-anthropic/sub2api/claude-fable-5-2': null });
+    const resolver = build(HOST_HIGH, {}, llm);
+    resolver.setOverride('scope:fable', FABLE);
+
+    const effective = await resolver.getEffectiveRouteAsync('scope:fable');
+    expect(effective).toEqual(FABLE);
+    expect(effective && 'reasoningEffort' in effective).toBe(false);
+    const resume = await resolver.getResumeRouteAsync('scope:fable');
+    expect(resume).toEqual(FABLE);
+    expect(resume && 'reasoningEffort' in resume).toBe(false);
+  });
+
+  it('默认 high + 声明 low/high/max 的模型 → 带 high，且查的是目标 route', async () => {
+    const llm = llmWith({ 'magpie-grp/group/ds': ['low', 'high', 'max'] });
+    const resolver = build(HOST_HIGH, {}, llm);
+    resolver.setOverride('scope:ds', DS);
+
+    expect(await resolver.getEffectiveRouteAsync('scope:ds')).toEqual({ ...DS, reasoningEffort: 'high' });
+    expect(llm.resolveModelInfo).toHaveBeenCalledWith('magpie-grp', 'group/ds');
+  });
+
+  it('同 model id 不同 provider 各自查，互不影响', async () => {
+    const llm = llmWith({
+      'magpie/group/ds': ['low', 'high', 'max'],
+      'other/group/ds': ['low'],
+    });
+    const resolver = build(HOST_HIGH, {}, llm);
+    resolver.setOverride('scope:a', { provider: 'magpie', model: 'group/ds' });
+    resolver.setOverride('scope:b', { provider: 'other', model: 'group/ds' });
+
+    expect(await resolver.getEffectiveRouteAsync('scope:a')).toEqual({
+      provider: 'magpie',
+      model: 'group/ds',
+      reasoningEffort: 'high',
+    });
+    expect(await resolver.getEffectiveRouteAsync('scope:b')).toEqual({ provider: 'other', model: 'group/ds' });
+  });
+
+  it('模型只声明 low → 不拼默认的 high', async () => {
+    const llm = llmWith({ 'magpie-anthropic/sub2api/claude-fable-5-2': ['low'] });
+    const resolver = build(HOST_HIGH, {}, llm);
+    resolver.setOverride('scope:fable', FABLE);
+
+    expect(await resolver.getEffectiveRouteAsync('scope:fable')).toEqual(FABLE);
+  });
+
+  it('偏好显式带 effort → 原样返回，不查能力也不覆盖', async () => {
+    const llm = llmWith({ 'magpie-grp/group/ds': ['low', 'high', 'max'] });
+    const resolver = build(HOST_HIGH, {}, llm);
+    resolver.setOverride('scope:low', { ...DS, reasoningEffort: 'low' });
+
+    expect(await resolver.getEffectiveRouteAsync('scope:low')).toEqual({ ...DS, reasoningEffort: 'low' });
+    expect(llm.resolveModelInfo).not.toHaveBeenCalled();
+  });
+
+  it('llm 服务缺失 → 保留 provider/model、不带 effort，不回落到默认模型', async () => {
+    const resolver = build(HOST_HIGH);
+    resolver.setOverride('scope:fable', FABLE);
+
+    expect(await resolver.getEffectiveRouteAsync('scope:fable')).toEqual(FABLE);
+    expect(await resolver.getResumeRouteAsync('scope:fable')).toEqual(FABLE);
+  });
+
+  it('resolveModelInfo 方法缺失 → 目标不变且不抛', async () => {
+    const resolver = build(HOST_HIGH, {}, { listProviders: () => [], listModels: async () => [] } as never);
+    resolver.setOverride('scope:fable', FABLE);
+
+    await expect(resolver.getEffectiveRouteAsync('scope:fable')).resolves.toEqual(FABLE);
+  });
+
+  it('resolveModelInfo 拒绝 → 目标不变且不抛', async () => {
+    const llm = {
+      listProviders: () => [],
+      listModels: async () => [],
+      resolveModelInfo: vi.fn(async () => {
+        throw new Error('adapter boom');
+      }),
+    };
+    const resolver = build(HOST_HIGH, {}, llm as never);
+    resolver.setOverride('scope:fable', FABLE);
+
+    await expect(resolver.getEffectiveRouteAsync('scope:fable')).resolves.toEqual(FABLE);
+  });
+
+  it('默认链没有档位 → 偏好保持不带该键', async () => {
+    const llm = llmWith({ 'magpie-grp/group/ds': ['low', 'high', 'max'] });
+    const resolver = build(undefined, {}, llm);
+    resolver.setOverride('scope:ds', DS);
+
+    expect(await resolver.getEffectiveRouteAsync('scope:ds')).toEqual(DS);
+  });
+
+  it('config 路由走同一判定：支持才补，且 provider/model 不被默认链顶掉', async () => {
+    const withEffort = build(HOST_HIGH, { provider: 'p-cfg', model: 'm-cfg' }, llmWith({ 'p-cfg/m-cfg': ['high'] }));
+    const bare = build(HOST_HIGH, { provider: 'p-cfg', model: 'm-cfg' }, llmWith({ 'p-cfg/m-cfg': null }));
+
+    expect(await withEffort.getEffectiveRouteAsync('scope:x')).toEqual({
+      provider: 'p-cfg',
+      model: 'm-cfg',
+      reasoningEffort: 'high',
+    });
+    expect(await withEffort.getResumeRouteAsync('scope:x')).toEqual({
+      provider: 'p-cfg',
+      model: 'm-cfg',
+      reasoningEffort: 'high',
+    });
+    expect(await bare.getEffectiveRouteAsync('scope:x')).toEqual({ provider: 'p-cfg', model: 'm-cfg' });
+    expect(await bare.getResumeRouteAsync('scope:x')).toEqual({ provider: 'p-cfg', model: 'm-cfg' });
+  });
+
+  it('config 没有默认档位时仍返回 config 的 provider/model（不再丢给默认模型）', async () => {
+    const resolver = build(undefined, { provider: 'p-cfg', model: 'm-cfg' });
+
+    expect(resolver.resolveDefault()).toEqual({ provider: 'p-cfg', model: 'm-cfg' });
+    expect(await resolver.getEffectiveRouteAsync('scope:x')).toEqual({ provider: 'p-cfg', model: 'm-cfg' });
+  });
+
+  it('同步展示路径仍是同步值（不查能力、不变 Promise）', () => {
+    const llm = llmWith({ 'magpie-grp/group/ds': ['low', 'high', 'max'] });
+    const resolver = build(HOST_HIGH, {}, llm);
+    resolver.setOverride('scope:ds', DS);
+
+    const shown = resolver.getEffectiveRoute('scope:ds');
+    expect(shown).not.toBeInstanceOf(Promise);
+    expect(shown).toEqual({ ...DS, reasoningEffort: 'high' });
+    expect(resolver.getResumeRoute('scope:ds')).toEqual({ ...DS, reasoningEffort: 'high' });
+    expect(llm.resolveModelInfo).not.toHaveBeenCalled();
   });
 });
 
