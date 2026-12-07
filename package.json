@@ -42,7 +42,7 @@
   "license": "MIT",
   "author": "bigfatfish2026 <bigfatfish2026@163.com>",
   "engines": {
-    "node": ">=20.3.0"
+    "node": "^22.19.0 || >=24.0.0"
   },
   "repository": {
     "type": "git",

@@ -264,6 +264,8 @@ sessionKey: `qqbot:${appId}:${scope}:${peerId}`，新会话铸造 UUID 会话 id
 - `qqbot/prefs` 只读出口，供 `dsh-timer` / `dsh-email` 等插件读 per-peer 偏好。
 - `/reminders` 读 `dsh-timer` 的 sqlite：库路径用 `DSH_TIMER_DB` 覆盖，默认 `~/.dsh-timer/timer.db`，旧位置 `~/.dsh-timer/timer.db` 仅作兼容回退。
 
+`local` 是工作分支，本地改动只落这里；`main` 只用来跟上游同步，不接本地改动。push 前先 `git fetch origin`，核过 `origin/local` 与 `origin/main` 的位置再动手。
+
 上游许可与版权见 [LICENSE](./LICENSE)（MIT，保留上游版权行，fork 改动另行署名）。
 
 ## 设计原则
@@ -298,4 +300,4 @@ npx @deepseek-ai/dsh web --patch /path/to/dsh-qqbot/cordis.dev.yml
 
 ## License
 
-[MIT](./LICENSE)
+MIT © bigfatfish2026
