@@ -10,6 +10,8 @@ export interface AccessControlConfig {
   c2cAllow: string[];
   /** 群聊访问模式 */
   groupMode: 'open' | 'allowlist' | 'disabled';
+  /** QQ 斜杠命令模式，缺省所有获准接入的发送者可用 */
+  commandMode?: 'open' | 'allowlist' | 'disabled';
   /** 群聊白名单（group openid） */
   groupAllow: string[];
 }
@@ -52,6 +54,19 @@ export interface SendFileConfig {
   maxFiles: number;
 }
 
+/**
+ * 非 QQ 读者输入（如桌面端续聊 QQ 会话）的回合是否主动推送到 QQ。
+ * - off：不推送，回复只留在发起的界面；
+ * - c2c：只推送私聊会话（默认，避免桌面上的私人操作出现在群里）；
+ * - all：私聊和群聊都推送。
+ */
+export type ExternalTurnDelivery = 'off' | 'c2c' | 'all';
+
+/** 主动推送策略（定时任务等服务回合始终主动推送） */
+export interface ProactiveDeliveryConfig {
+  externalTurns: ExternalTurnDelivery;
+}
+
 export interface ImQQBotConfig {
   /** QQ Bot AppID */
   appId: string;
@@ -80,7 +95,7 @@ export interface ImQQBotConfig {
   textChunkLimit: number;
   /** 是否启用流式输出（群聊始终不启用） */
   streaming: boolean;
-  /** 每会话最大闲置时长(ms)，超时自动回收 */
+  /** 每会话最大闲置时长(ms)，超时自动回收；<=0 表示不回收 */
   sessionIdleTimeout: number;
   /**
    * 私聊常驻白名单：列在这里的 c2c 用户 openid 不参与闲置回收，
@@ -119,11 +134,14 @@ export interface ImQQBotConfig {
   vision: VisionConfig;
   /** 附件发送（qqbot_send_file 工具与交付物投递共用） */
   sendFile: SendFileConfig;
+  /** 主动推送策略 */
+  proactiveDelivery: ProactiveDeliveryConfig;
 }
 
 /** 访问控制子 Schema（独立导出：config 路由的服务端校验复用） */
 export const AccessControlSchema: Schema<AccessControlConfig> = Schema.object({
   c2cMode: Schema.union(['open', 'allowlist', 'disabled']).default('open').description('C2C访问模式（默认开放）'),
+  commandMode: Schema.union(['open', 'allowlist', 'disabled']).default('open').description('斜杠命令模式（所有人／白名单／关闭）'),
   c2cAllow: Schema.array(Schema.string()).default([]).description('C2C白名单（QQ OpenID）'),
   groupMode: Schema.union(['open', 'allowlist', 'disabled']).default('open').description('群聊访问模式（默认开放：群自带进群门槛 + @bot 触发）'),
   groupAllow: Schema.array(Schema.string()).default([]).description('群聊白名单（群 OpenID）'),
@@ -142,7 +160,7 @@ export const ConfigSchema: Schema<ImQQBotConfig> = Schema.object({
   groupToolAllow: Schema.array(Schema.string()).default([]).description('群聊工具白名单：非空时群会话只保留这些工具（空=不限制）'),
   textChunkLimit: Schema.number().default(4500).description('单条消息最大字符数'),
   streaming: Schema.boolean().default(true).description('是否启用流式输出（群聊始终不启用）'),
-  sessionIdleTimeout: Schema.number().default(30 * 60 * 1000).description('会话闲置超时(ms)'),
+  sessionIdleTimeout: Schema.number().default(30 * 60 * 1000).description('会话闲置超时(ms)，<=0 不回收'),
   sessionKeepAlivePeers: Schema.array(Schema.string()).default([]).description('私聊常驻白名单（c2c openid，不参与闲置回收；空=不豁免）'),
   sessionWarmupEnabled: Schema.boolean().default(true).description('网关 ready 后是否预热 keepAlive 私聊会话（提前 resume 进活表，不发消息）'),
   sessionWarmupDelayMs: Schema.number().default(10000).description('启动预热延迟(ms)，默认 10000；0=立即'),
@@ -196,4 +214,10 @@ export const ConfigSchema: Schema<ImQQBotConfig> = Schema.object({
     sendPresentedFiles: true,
     maxFiles: 4,
   }).description('附件发送配置'),
+  proactiveDelivery: Schema.object({
+    externalTurns: Schema.union(['off', 'c2c', 'all']).default('c2c')
+      .description('非 QQ 输入（如桌面续聊）的回合是否推送到 QQ：off=不推送，c2c=仅私聊，all=私聊和群聊'),
+  }).default({
+    externalTurns: 'c2c',
+  }).description('主动推送策略（定时任务等服务回合始终推送）'),
 });

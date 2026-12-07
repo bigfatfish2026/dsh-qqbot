@@ -41,6 +41,7 @@ vi.mock('../host/adapter.ts', () => ({
     buildForkSeed: async (events: readonly unknown[], boundary: number) => events.slice(0, boundary + 1),
     sessionHeader: async () => host.header,
     sessionExists: async () => host.exists,
+    attachSessionToWorkspace: async () => undefined,
   }),
 }));
 
