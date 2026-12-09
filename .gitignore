@@ -15,3 +15,8 @@ cordis.dev.yml
 # lib/ 构建产物入库（GitHub 安装开箱即用），但排除类型与 sourcemap
 lib/**/*.d.ts
 lib/**/*.map
+
+# 开源就绪（AGENTS.md 公开仓库审查第 4 条）
+logs/
+*.sqlite*
+state/
