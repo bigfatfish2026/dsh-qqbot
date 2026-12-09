@@ -47,13 +47,13 @@ afterEach(() => {
 
 describe('库路径', () => {
   it('默认落在 ~/.dsh/backlog/backlog.db', () => {
-    expect(defaultBacklogDbPath('~')).toBe('~/.dsh/backlog/backlog.db');
+    expect(defaultBacklogDbPath('/home/user')).toBe('/home/user/.dsh/backlog/backlog.db');
   });
 
   it('DSH_BACKLOG_DB 优先，空白不算', () => {
-    expect(resolveBacklogDbPath({ [BACKLOG_DB_ENV]: '/tmp/x.db' }, '~')).toBe('/tmp/x.db');
-    expect(resolveBacklogDbPath({ [BACKLOG_DB_ENV]: '  ' }, '~')).toBe(
-      '~/.dsh/backlog/backlog.db',
+    expect(resolveBacklogDbPath({ [BACKLOG_DB_ENV]: '/tmp/x.db' }, '/home/user')).toBe('/tmp/x.db');
+    expect(resolveBacklogDbPath({ [BACKLOG_DB_ENV]: '  ' }, '/home/user')).toBe(
+      '/home/user/.dsh/backlog/backlog.db',
     );
   });
 });

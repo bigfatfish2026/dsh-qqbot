@@ -277,14 +277,14 @@ QQ 群聊和私聊的补充提示词按当前 Agent 作用域加载，恢复会�
 
 ## 本 fork 的说明
 
-本仓库是 [`tencent-connect/dsh-qqbot`](https://github.com/tencent-connect/dsh-qqbot) 的公开 fork，在 `local` 分支上维护以下本地改动：
+本仓库是 [`tencent-connect/dsh-qqbot`](https://github.com/tencent-connect/dsh-qqbot) 的公开 fork，在 `main` 分支上维护以下本地改动：
 
 - `/tickets`、`/reminders` 两条只读私聊命令，鉴权名单由配置项 `ownerOpenid` 或环境变量 `QQBOT_OWNER_OPENID` 提供（逗号分隔可写多个），代码里不写死任何 openid。
 - 群聊工具白名单 `groupToolAllow`、私聊常驻 `sessionKeepAlivePeers`、启动预热 `sessionWarmupEnabled`。
 - `qqbot/prefs` 只读出口，供 `dsh-timer` / `dsh-email` 等插件读 per-peer 偏好。
 - `/reminders` 读 `dsh-timer` 的 sqlite：库路径用 `DSH_TIMER_DB` 覆盖，默认 `~/.dsh-timer/timer.db`，旧位置 `~/.dsh-timer/timer.db` 仅作兼容回退。
 
-`local` 是工作分支，本地改动只落这里；`main` 只用来跟上游同步，不接本地改动。push 前先 `git fetch origin`，核过 `origin/local` 与 `origin/main` 的位置再动手。
+`main` 同时承载上游同步与本地改动。push 前先 `git fetch origin`，确认 `origin/main` 没有新提交再动手。
 
 上游许可与版权见 [LICENSE](./LICENSE)（MIT，保留上游版权行，fork 改动另行署名）。
 

@@ -163,7 +163,7 @@ export async function handleInbound(
 /**
  * 组装 agentBody — AI 实际看到的完整上下文
  *
- * ownerOpenid：配置里的 owner 名单，用来在群聊发言人标签上打「主人 / 非主人」标记
+ * ownerOpenid：配置里的 owner 名单，用来在群聊发言人标签上打「owner / guest」标记
  */
 export function assembleAgentBody(
   msg: ProcessedMessage,
@@ -256,7 +256,7 @@ function buildQuotePart(quote?: ResolvedQuote): string {
 /**
  * Layer 3: 带发送者标签的用户消息
  *
- * 群聊标签带「主人 / 非主人」标记（见 senderTag）；私聊不加标签（对面就是主人）。
+ * 群聊标签带「owner / guest」标记（见 senderTag）；私聊不加标签（对面就是 owner）。
  */
 function buildUserMessage(
   userContent: string,
@@ -276,10 +276,10 @@ function buildUserMessage(
 }
 
 /**
- * 群聊发言人标签：`[名 (openid) 主人]` / `[名 (openid) 非主人]`。
+ * 群聊发言人标签：`[名 (openid) owner]` / `[名 (openid) guest]`。
  *
- * 「主人」只按 openid 判（大小写不敏感，复用 commands/owner.ts 的 isOwner），昵称不作数；
- * owner 名单为空时一律算非主人（fail-closed）。当前消息和历史行共用此格式。
+ * 「owner」只按 openid 判（大小写不敏感，复用 commands/owner.ts 的 isOwner），昵称不作数；
+ * owner 名单为空时一律算 guest（fail-closed）。当前消息和历史行共用此格式。
  */
 export function senderTag(
   senderId: string,
@@ -287,7 +287,7 @@ export function senderTag(
   ownerOpenid: string | undefined,
 ): string {
   const displayName = senderName ?? shortSenderId(senderId);
-  const role = isOwner(senderId, ownerOpenid) ? '主人' : '非主人';
+  const role = isOwner(senderId, ownerOpenid) ? 'owner' : 'guest';
   return `[${displayName} (${senderId}) ${role}]`;
 }
 
